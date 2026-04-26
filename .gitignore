@@ -1,0 +1,11 @@
+data/
+index_output/
+__pycache__/
+*.pkl
+*.bin
+.DS_Store
+venv/
+.venv/
+*.pyc
+.idea/
+.vscode/
