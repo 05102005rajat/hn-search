@@ -77,29 +77,34 @@ Crawler, single laptop, 64 worker threads:
 
 | Metric | Value |
 |---|---|
-| Stories fetched | 1 098 |
-| Crawl wall-time | 35.2 s (~31 stories/s) |
+| Stories fetched | 1 100 |
+| Crawl wall-time | 29.7 s (~37 stories/s) |
 | `stories.json` size | 0.4 MB |
+
+> The `top` and `new` feeds returned 500 each (their cap), `best` 200, and
+> `ask` / `show` / `job` returned 34 / 139 / 31 today — the union is
+> 1 100 unique IDs. The theoretical ceiling across all six feeds is ~2.1k,
+> but `top`↔`new`↔`best` overlap heavily in practice.
 
 Indexer, same machine, `--flush-every 500`:
 
 | Metric | Value |
 |---|---|
-| Documents indexed | 1 087 (11 MD5 duplicates skipped) |
-| Unique stemmed terms | 5 189 |
-| Unique bigrams | 22 630 |
-| Total tokens | 32 231 |
-| Total postings | 22 455 |
+| Documents indexed | 1 089 (11 MD5 duplicates skipped) |
+| Unique stemmed terms | 5 215 |
+| Unique bigrams | 22 719 |
+| Total tokens | 32 366 |
+| Total postings | 22 542 |
 | Partial flushes | 3 |
-| Total index size on disk | 928 KB |
-| End-to-end build time | 0.33 s |
+| Total index size on disk | 931 KB |
+| End-to-end build time | 0.34 s |
 
 Search, cold-start, 10 representative queries averaged:
 
 | Metric | Value |
 |---|---|
-| Mean latency | **0.12 ms / query** |
-| Worst observed | 0.25 ms (`show hn`, 187 candidates) |
+| Mean latency | **0.13 ms / query** |
+| Worst observed | 0.31 ms (`rust compiler`, 2 candidates) |
 | Mode mix | 7× AND, 3× OR fallback |
 | LRU cache after run | 30 hits / 18 misses |
 
