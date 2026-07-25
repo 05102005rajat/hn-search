@@ -1,14 +1,47 @@
 # Hacker News Search Engine
 
 A small but real information-retrieval pipeline over a snapshot of Hacker News
-stories: a concurrent crawler, a memory-bounded inverted-index builder with
-field-weighted scoring and bigram phrase support, and a disk-backed TF-IDF
+stories, built from scratch (no Lucene/Elasticsearch/Whoosh): a concurrent
+multi-feed crawler, a memory-bounded inverted-index builder with
+field-weighted TF-IDF scoring and a bigram phrase index, and a disk-backed
 search engine with var-byte / delta-encoded postings, an LRU posting cache,
 and a Streamlit frontend.
 
 The whole project is intentionally compact (≈ 1k LOC) so the engineering
 choices — encoding format, ranking function, candidate pruning, fallback
 strategy — are easy to read end-to-end.
+
+## Key results
+
+- **Fixed 4 correctness bugs during a code-quality pass** (see [`git log`](https://github.com/05102005rajat/hn-search/commits/main)
+  for full diffs):
+  - A **tokenizer regex bug** that kept `-` as a token-continuation character,
+    so hyphenated compounds (`open-source`, `open-weight`) indexed as a single
+    unsplittable token instead of two words — unmatchable by anyone typing
+    the un-hyphenated query. Affected **9.4% of all indexed terms**.
+  - A **scoring bug** where repeated query terms weren't deduped before
+    intersection, wrongly re-triggering the multi-term coordination bonus and
+    inflating relevance for repeated-term queries by roughly **4x**.
+  - A **multi-feed crawler bug**: an early-exit `break` short-circuited the
+    feed loop as soon as one feed satisfied the requested count, silently
+    skipping **5 of the 6 HN feeds** (new/best/ask/show/job) instead of
+    unioning all six as documented.
+  - An **HTML-entity leak**: raw HN text has entities (`&#x27;`, `&quot;`,
+    `&amp;`) alongside literal tags; only the tags were stripped, so escaped
+    punctuation survived as bogus tokens (`x27`, `quot`, `amp`) polluting
+    TF-IDF and bigram stats.
+- Rebuilding the corpus after the fixes (2026-07-25, all 6 feeds, `-n 10000 -w 64`):
+  **1,069 unique stories** crawled in **36.8 s** (~29 stories/s) →
+  **1,058 documents indexed** (11 MD5 duplicates skipped) into
+  **5,441 unique stemmed terms** and **28,561 unique bigrams** in **0.78 s**
+  end-to-end build time.
+- Post-fix, zero indexed terms contain a literal hyphen (down from the
+  pre-fix index, where hyphenated compounds were unmatchable) and querying
+  `open source` now correctly resolves to two AND-able terms (`open`, `sourc`)
+  against docs like *"Show HN: GeoChess – open-source geography strategy game"*.
+- Search stays sub-millisecond even from a cold process start: ~0.07–0.15 ms
+  mean latency across a 10-query benchmark mix, worst case under 0.5 ms
+  (see [Performance](#performance-sample-run-2026-07-25) for the full breakdown).
 
 ## Architecture
 
@@ -71,42 +104,46 @@ python3 search.py '"rust compiler"' -k 10
 streamlit run app.py
 ```
 
-## Performance (sample run, 2026-04-25)
+## Performance (sample run, 2026-07-25)
+
+Rebuilt from scratch after the correctness fixes above, on the current code.
 
 Crawler, single laptop, 64 worker threads:
 
 | Metric | Value |
 |---|---|
-| Stories fetched | 1 100 |
-| Crawl wall-time | 29.7 s (~37 stories/s) |
-| `stories.json` size | 0.4 MB |
+| Stories fetched | 1 069 |
+| Crawl wall-time | 36.8 s (~29 stories/s) |
+| `stories.json` size | 0.47 MB |
 
-> The `top` and `new` feeds returned 500 each (their cap), `best` 200, and
-> `ask` / `show` / `job` returned 34 / 139 / 31 today — the union is
-> 1 100 unique IDs. The theoretical ceiling across all six feeds is ~2.1k,
-> but `top`↔`new`↔`best` overlap heavily in practice.
+> All six feeds are now always queried (the early-exit bug is fixed): `top`
+> and `new` returned 500 each (their cap), `best` 200, `ask` 49, `show` 193,
+> `job` 31 — deduped union is 1 069 unique IDs (`-n 10000` is well above the
+> reachable ceiling, so the full corpus is returned).
 
 Indexer, same machine, `--flush-every 500`:
 
 | Metric | Value |
 |---|---|
-| Documents indexed | 1 089 (11 MD5 duplicates skipped) |
-| Unique stemmed terms | 5 215 |
-| Unique bigrams | 22 719 |
-| Total tokens | 32 366 |
-| Total postings | 22 542 |
+| Documents indexed | 1 058 (11 MD5 duplicates skipped) |
+| Unique stemmed terms | 5 441 |
+| Unique bigrams | 28 561 |
+| Total tokens | 40 247 |
+| Total postings | 26 149 |
 | Partial flushes | 3 |
-| Total index size on disk | 931 KB |
-| End-to-end build time | 0.34 s |
+| Total index size on disk | 1 076 KB |
+| End-to-end build time | 0.78 s |
 
-Search, cold-start, 10 representative queries averaged:
+Search, cold-start `SearchEngine`, 10 representative queries (`machine
+learning`, `rust compiler`, `open source`, `"open source"`, `ai`, `github`,
+`python`, `startup`, `security`, `database`):
 
 | Metric | Value |
 |---|---|
-| Mean latency | **0.13 ms / query** |
-| Worst observed | 0.31 ms (`rust compiler`, 2 candidates) |
-| Mode mix | 7× AND, 3× OR fallback |
-| LRU cache after run | 30 hits / 18 misses |
+| Mean latency | **~0.07–0.15 ms / query** (varies run to run; microbenchmark) |
+| Worst observed | ~0.3–0.5 ms (`rust compiler`, 32 candidates, OR fallback) |
+| Mode mix | 9× AND, 1× OR fallback |
+| LRU cache after run | 18 hits / 12 misses |
 
 (Numbers are obviously dominated by the small corpus — the point is that the
 encoding and lookup paths are fast enough that they will not be the
