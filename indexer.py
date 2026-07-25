@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import glob
 import hashlib
+import html
 import json
 import logging
 import os
@@ -125,6 +126,11 @@ def tokenize(text: str) -> list[str]:
     if not text:
         return []
     text = HTML_RE.sub(" ", text)
+    # HN's raw text carries HTML character entities (&#x2F; for '/', &#x27;
+    # for apostrophe, &quot;, &amp;, ...) alongside literal tags. Decode them
+    # after stripping tags so escaped punctuation doesn't survive as bogus
+    # alnum tokens like "x2f" / "x27" / "quot" / "amp".
+    text = html.unescape(text)
     text = text.lower()
     return TOKEN_RE.findall(text)
 

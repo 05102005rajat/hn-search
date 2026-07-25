@@ -80,8 +80,6 @@ def fetch_story_ids(limit: int) -> list[int]:
                 ordered.append(sid)
                 added += 1
         log.info("feed %-5s: %d ids (+%d new, %d total unique)", name, len(payload), added, len(ordered))
-        if len(ordered) >= limit:
-            break
     return ordered[:limit]
 
 
