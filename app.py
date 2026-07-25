@@ -13,7 +13,19 @@ import streamlit as st
 
 from search import SearchEngine
 
-ANALYTICS_PATH = os.path.join("index_output", "analytics.json")
+INDEX_DIR = "index_output"
+ANALYTICS_PATH = os.path.join(INDEX_DIR, "analytics.json")
+REQUIRED_INDEX_FILES = (
+    "inverted_index.pkl",
+    "bigram_index.pkl",
+    "documents.pkl",
+    "postings.bin",
+    "bigram_postings.bin",
+)
+
+
+def missing_index_files() -> list[str]:
+    return [f for f in REQUIRED_INDEX_FILES if not os.path.exists(os.path.join(INDEX_DIR, f))]
 
 
 @st.cache_resource(show_spinner="Loading inverted index from disk…")
@@ -37,6 +49,14 @@ def render() -> None:
         "TF-IDF ranking with field-weighted scoring (title × 3, body × 1), "
         "Porter stemming, bigram phrase support, and disk-backed var-byte postings."
     )
+
+    missing = missing_index_files()
+    if missing:
+        st.error(
+            "Search index not found in `index_output/`. Build it first:\n\n"
+            "```\npython3 crawler.py -n 10000 -w 64\npython3 indexer.py --flush-every 500\n```"
+        )
+        st.stop()
 
     engine = load_engine()
     analytics = load_analytics()

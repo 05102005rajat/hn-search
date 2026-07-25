@@ -46,7 +46,7 @@ DEFAULT_TIMEOUT = 2.0
 DEFAULT_CANDIDATE_CAP = 1000
 COORDINATION_BONUS = 0.15  # multiplicative-style bonus per extra matched term
 
-TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9'+#-]*")
+TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9'+#]*")
 
 logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -283,7 +283,9 @@ class SearchEngine:
         started = time.time()
         deadline = started + self.timeout
 
-        terms = analyze(query)
+        # Dedupe while preserving order: repeated words in the query must not
+        # inflate matched_terms / the coordination bonus in _score().
+        terms = list(dict.fromkeys(analyze(query)))
         if not terms:
             return {"results": [], "elapsed_ms": 0.0, "matched_terms": 0, "mode": "empty"}
 

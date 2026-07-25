@@ -55,7 +55,7 @@ DEFAULT_FLUSH_EVERY = 10000
 TITLE_WEIGHT = 3
 BODY_WEIGHT = 1
 
-TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9'+#-]*")
+TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9'+#]*")
 HTML_RE = re.compile(r"<[^>]+>")
 
 logging.basicConfig(
