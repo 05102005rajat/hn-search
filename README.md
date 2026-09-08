@@ -83,12 +83,15 @@ strategy — are easy to read end-to-end.
 | **TF-IDF ranking** | `search.py` | `idf = log(1 + N/df)`, `score += avg(tf, weight)·idf`, plus a coordination bonus. |
 | **AND-then-OR retrieval** | `search.py` | Strict AND first; fall back to OR if intersection is empty. |
 | **Bounded latency** | `search.py` | 2 s wall-clock deadline + 1 000-doc candidate cap. |
+| **Stopword filtering** | `analyzer.py` | ~40 common function words dropped before indexing/querying so an all-stopword query can't return arbitrary matches. |
+| **Shared analyzer** | `analyzer.py` | One tokenize/stem/stopword pipeline imported by both `indexer.py` and `search.py`, so index-time and query-time analysis can't drift apart. |
 
 ## Setup
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+python3 -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
 
 # 1) crawl ~1k–2k HN stories (multi-feed dedup; HN feeds cap individually)
 python3 crawler.py -n 10000 -w 64
@@ -103,6 +106,21 @@ python3 search.py '"rust compiler"' -k 10
 # 4) launch the Streamlit UI
 streamlit run app.py
 ```
+
+## Testing
+
+```bash
+pip install -r requirements-dev.txt
+python3 -m pytest tests/ -v
+```
+
+23 tests cover the tokenizer/stemmer/stopword pipeline (`analyzer.py`), the
+indexer (HTML/entity handling, MD5 dedup, var-byte roundtrips, an end-to-end
+build over a fixture corpus), the search engine (AND/OR retrieval, phrase
+matching, the duplicate-query-term coordination-bonus fix), and the crawler's
+multi-feed union (with HTTP mocked out). Several of the 4 bugs listed above
+now have a regression test that fails on the pre-fix code and passes on the
+current code — see `tests/test_search.py` and `tests/test_crawler.py`.
 
 ## Performance (sample run, 2026-07-25)
 
@@ -159,11 +177,14 @@ bottleneck when scaled.)
 ## Project layout
 
 ```
-crawler.py         # HN multi-feed concurrent crawler
-indexer.py         # tokenize → field-weighted inverted index + bigrams (with external merge)
-search.py          # disk-backed TF-IDF search engine
-app.py             # Streamlit frontend
+crawler.py            # HN multi-feed concurrent crawler
+analyzer.py           # shared tokenize/stem/stopword pipeline (indexer + search)
+indexer.py            # tokenize → field-weighted inverted index + bigrams (with external merge)
+search.py             # disk-backed TF-IDF search engine
+app.py                # Streamlit frontend
+tests/                # pytest suite (see Testing below)
 requirements.txt
-data/              # gitignored; populated by crawler.py
-index_output/      # gitignored; populated by indexer.py
+requirements-dev.txt  # adds pytest
+data/                 # gitignored; populated by crawler.py
+index_output/         # gitignored; populated by indexer.py
 ```

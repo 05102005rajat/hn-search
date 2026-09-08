@@ -39,7 +39,7 @@ import time
 from collections import defaultdict
 from typing import Iterable, Iterator
 
-from nltk.stem import PorterStemmer
+from analyzer import raw_tokens, stem_tokens
 
 DATA_PATH = os.path.join("data", "stories.json")
 INDEX_DIR = "index_output"
@@ -56,7 +56,6 @@ DEFAULT_FLUSH_EVERY = 10000
 TITLE_WEIGHT = 3
 BODY_WEIGHT = 1
 
-TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9'+#]*")
 HTML_RE = re.compile(r"<[^>]+>")
 
 logging.basicConfig(
@@ -119,8 +118,6 @@ def encode_doc_ids(doc_ids: Iterable[int]) -> bytes:
 # Tokenisation
 # ---------------------------------------------------------------------------
 
-_STEMMER = PorterStemmer()
-
 
 def tokenize(text: str) -> list[str]:
     if not text:
@@ -131,12 +128,7 @@ def tokenize(text: str) -> list[str]:
     # after stripping tags so escaped punctuation doesn't survive as bogus
     # alnum tokens like "x2f" / "x27" / "quot" / "amp".
     text = html.unescape(text)
-    text = text.lower()
-    return TOKEN_RE.findall(text)
-
-
-def stem_tokens(tokens: list[str]) -> list[str]:
-    return [_STEMMER.stem(t) for t in tokens]
+    return raw_tokens(text)
 
 
 # ---------------------------------------------------------------------------

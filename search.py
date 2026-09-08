@@ -32,7 +32,7 @@ import time
 from collections import OrderedDict, defaultdict
 from typing import Iterable, Optional
 
-from nltk.stem import PorterStemmer
+from analyzer import analyze
 
 INDEX_DIR = "index_output"
 INVERTED_INDEX_PATH = os.path.join(INDEX_DIR, "inverted_index.pkl")
@@ -45,8 +45,6 @@ DEFAULT_CACHE_SIZE = 10000
 DEFAULT_TIMEOUT = 2.0
 DEFAULT_CANDIDATE_CAP = 1000
 COORDINATION_BONUS = 0.15  # multiplicative-style bonus per extra matched term
-
-TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9'+#]*")
 
 logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -124,17 +122,6 @@ class LRU:
         self._store[key] = value
         if len(self._store) > self.capacity:
             self._store.popitem(last=False)
-
-
-# ---------------------------------------------------------------------------
-# Tokenisation must mirror the indexer
-# ---------------------------------------------------------------------------
-
-_STEMMER = PorterStemmer()
-
-
-def analyze(text: str) -> list[str]:
-    return [_STEMMER.stem(t) for t in TOKEN_RE.findall(text.lower())]
 
 
 def extract_phrases(query: str) -> list[list[str]]:
